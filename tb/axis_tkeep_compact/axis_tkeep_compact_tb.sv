@@ -3,14 +3,14 @@
 
 module axis_tkeep_compact_tb();
 
-    localparam int unsigned NUM_TESTS = 100;
-    localparam int unsigned MAX_PACKET_LEN = 1024; // symbols
-    localparam int unsigned MIN_PACKET_LEN = 16; // symbols
+    localparam int unsigned NUM_TESTS = 100_000;
+    localparam int unsigned MAX_PACKET_LEN = 1000; // symbols
+    localparam int unsigned MIN_PACKET_LEN = 1; // symbols
 
     localparam int unsigned MIN_VLD_PAUSE = 0;
-    localparam int unsigned MAX_VLD_PAUSE = 10;
+    localparam int unsigned MAX_VLD_PAUSE = 2;
 
-    localparam int unsigned TIMEOUT = 10_000_000; // ticks
+    localparam int unsigned TIMEOUT = 100_000_000; // ticks
 
     localparam int unsigned SYMBOL_WIDTH = 8;
     localparam int unsigned KEEP_WIDTH = 4; // 2, 4, 8, 16, 32, 64, ...
@@ -138,7 +138,9 @@ module axis_tkeep_compact_tb();
 
     task maxi_monitor();
         atc_packet #(SYMBOL_WIDTH) pkt;
-        automatic mailbox symb_collector = new();
+        automatic mailbox mbx_symb = new();
+        int unsigned mbx_symb_size;
+
         wait(aresetn);
 
         forever begin
@@ -146,20 +148,20 @@ module axis_tkeep_compact_tb();
             if(m_tready && m_tvalid) begin
                 for(int unsigned i = 0; i < KEEP_WIDTH; i++) begin
                     if(m_tkeep[i]) begin
-                        symb_collector.put(m_tdata[i*SYMBOL_WIDTH+:SYMBOL_WIDTH]);
+                        mbx_symb.put(m_tdata[i*SYMBOL_WIDTH+:SYMBOL_WIDTH]);
                     end
                 end
                 if(m_tlast) begin
-                    $display("Len = %0d", symb_collector.num());
                     pkt = new();
                     if(!pkt.randomize() with{
-                        size == symb_collector.num();
+                        size == mbx_symb.num();
                     }) begin
                         $fatal("Error randomization packet in m axi monitor!");
                     end
-                    for(int unsigned i = 0; i < symb_collector.num(); i++) begin
+                    mbx_symb_size = mbx_symb.num();
+                    for(int unsigned i = 0; i < mbx_symb_size; i++) begin
                         logic [SYMBOL_WIDTH-1:0] symb;
-                        symb_collector.get(symb);
+                        mbx_symb.get(symb);
                         pkt.data[i] = symb;
                     end
                     mmon2scb.put(pkt);
@@ -192,7 +194,7 @@ module axis_tkeep_compact_tb();
             for(int unsigned j = 0; j < s_pkt_len; j++) begin
                 if(s_pkt.data[j] != m_pkt.data[j]) begin
                     status_flag = 0;
-                    $error("The symbols in the packages do not match! Received: %0d, expected: %0d", m_pkt.data[j], s_pkt.data[j]);
+                    $error("The symbols in the packages do not match! Idx: %0d, received: %0x, expected: %0x", j, m_pkt.data[j], s_pkt.data[j]);
                     break; // нет смысла дальше плодить ошибки - останавливаем проверку этого пакета
                 end
             end
@@ -216,6 +218,7 @@ module axis_tkeep_compact_tb();
         end else begin
             $display("***********!!! TEST FAILED !!!***********");
         end
+        $stop();
     endtask
 
     task timeout();
