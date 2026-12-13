@@ -246,7 +246,8 @@ module axis_tkeep_compact_tb();
     end
 
     axis_tkeep_compact # (
-        .DATA_WIDTH(DATA_WIDTH)
+        .SYMBOL_WIDTH(SYMBOL_WIDTH),
+        .KEEP_WIDTH(KEEP_WIDTH)
     ) DUT (
         .aclk   (aclk),
         .aresetn(aresetn),
